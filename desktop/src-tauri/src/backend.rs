@@ -344,7 +344,24 @@ pub(crate) fn spawn_backend_worker(app: AppHandle) {
             .env("ZEQI_UPDATER_PROTOCOL", "1")
             .env("SERVER_ADDRESS", "127.0.0.1")
             .env("SERVER_PORT", port.to_string())
-            .env("ZEQI_SHUTDOWN_TOKEN", &shutdown_token)
+            .env("ZEQI_SHUTDOWN_TOKEN", &shutdown_token);
+        // The signed self-updater ships Windows-only components (ZeQi.exe/JAR hot swap).
+        // macOS builds check for updates in-app instead of replacing bundle files.
+        #[cfg(target_os = "macos")]
+        {
+            cmd.env("ZEQI_UPDATE_ENABLED", "false")
+                .env("ZEQI_UPDATE_AUTO_CHECK", "false");
+            if let Some(ref rt) = layout.runtime_dir {
+                let chrome = rt.join("chrome")
+                    .join("Google Chrome for Testing.app")
+                    .join("Contents").join("MacOS")
+                    .join("Google Chrome for Testing");
+                if chrome.is_file() {
+                    cmd.env("ZEQI_BROWSER_EXECUTABLE", chrome);
+                }
+            }
+        }
+        cmd
             .stdin(Stdio::null())
             .stdout(Stdio::from(log_file))
             .stderr(Stdio::from(err_file));

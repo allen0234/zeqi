@@ -124,8 +124,25 @@ pub(super) fn discover_launch_layout() -> Result<LaunchLayout, String> {
     let portable_jar = exe_dir.join("app").join("zeqi.jar");
     if portable_jar.is_file() {
         let runtime_dir = exe_dir.join("runtime");
-        let data_dir = exe_dir.join("data");
-        let logs_dir = data_dir.join("logs");
+        // macOS: the .app bundle lives in /Applications and must stay read-only;
+        // keep writable user data under ~/Library/Application Support/ZeQi.
+        #[cfg(target_os = "macos")]
+        let (data_dir, logs_dir) = {
+            let base = std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .map(|home| {
+                    home.join("Library")
+                        .join("Application Support")
+                        .join("ZeQi")
+                })
+                .unwrap_or_else(|| exe_dir.join("data"));
+            (base.clone(), base.join("logs"))
+        };
+        #[cfg(not(target_os = "macos"))]
+        let (data_dir, logs_dir) = {
+            let data_dir = exe_dir.join("data");
+            (data_dir.clone(), data_dir.join("logs"))
+        };
         let template_db = exe_dir.join("app").join("template").join("zeqi.db");
         let java_exe = find_java_executable(Some(&runtime_dir), None).ok_or_else(|| {
             format!(
